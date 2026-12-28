@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#173d2b">
+  <meta name="description" content="Aplikasi Absensi QR SAKA WIRA KARTIKA Koramil 0821/18 Tempursari">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Absensi SAKA WIRA KARTIKA</title>
+</head>
+<body>
+<header class="top">
+  <div class="brand-icon">SWK</div>
+  <div><strong>ABSENSI SAKA</strong><span>WIRA KARTIKA</span><small>Koramil 0821/18 Tempursari</small></div>
+  <button id="installBtn" class="install hidden">Pasang</button>
+</header>
+
+<main>
+  <section class="card">
+    <div class="section-head"><div><h1>Panel Pembina</h1><p>Masuk untuk memulai absensi kegiatan.</p></div><span id="connection" class="status">Memeriksa…</span></div>
+    <label for="pin">PIN Pembina</label>
+    <input id="pin" type="password" inputmode="numeric" placeholder="Masukkan PIN pembina" autocomplete="current-password">
+    <label for="activity">Nama kegiatan</label>
+    <input id="activity" type="text" placeholder="Contoh: Latihan rutin / PBB" maxlength="100">
+    <div class="button-row">
+      <button id="startBtn" class="primary">Buka Pemindai QR</button>
+      <button id="stopBtn" class="secondary" disabled>Stop kamera</button>
+    </div>
+    <div id="reader" aria-label="Pemindai QR"></div>
+    <div id="message" class="message">Masukkan PIN dan nama kegiatan, lalu buka pemindai.</div>
+    <div id="result" class="result hidden"></div>
+    <button id="waBtn" class="whatsapp hidden">Kirim pemberitahuan WhatsApp</button>
+  </section>
+
+  <section class="card">
+    <h2>Petunjuk penggunaan</h2>
+    <ol>
+      <li>Masukkan PIN pembina dan nama kegiatan.</li>
+      <li>Tekan <b>Buka Pemindai QR</b>, lalu izinkan akses kamera.</li>
+      <li>Arahkan kamera ke QR anggota.</li>
+      <li>Periksa hasil absensi, lalu tekan tombol WhatsApp untuk membuka pesan orang tua.</li>
+    </ol>
+    <p class="note">Gunakan koneksi internet saat absensi. Pemberitahuan WhatsApp harus dikirim manual oleh pembina.</p>
+  </section>
+  <footer>SAKA WIRA KARTIKA • Koramil 0821/18 Tempursari</footer>
+</main>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
