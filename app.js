@@ -1,7 +1,7 @@
 /* PWA Absensi SAKA WIRA KARTIKA
    Ganti GAS_URL dengan URL deployment Web App Google Apps Script.
 */
-const GAS_URL = "TEMPEL_URL_WEB_APP_APPS_SCRIPT_DI_SINI";
+const GAS_URL = "https://script.google.com/macros/s/AKfycbwVPi4csXfDvUAhF63eWInRZ1Vt1Ei7tklePP9uyw31I8Mmb2ieMuFz4iXAK0yMXItETg/exec";
 const $ = (id) => document.getElementById(id);
 let scanner = null, scanning = false, busy = false, currentWa = "";
 let installPrompt = null;
