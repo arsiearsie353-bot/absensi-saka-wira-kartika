@@ -1,141 +1,145 @@
 /**
- * BACKEND GOOGLE APPS SCRIPT - ABSENSI SAKA WIRA KARTIKA
- * 1) Tempel seluruh kode ini di Code.gs.
- * 2) Ganti PIN_PEMBINA.
- * 3) Jalankan setupSistem() satu kali.
- * 4) Deploy sebagai Web app: Execute as Me, access Anyone.
- * 5) Salin URL /exec ke app.js pada GitHub Pages.
+ * ABSENSI SAKA WIRA KARTIKA - KORAMIL 0821/18 TEMPURSARI
+ * Backend Google Apps Script + Google Sheets.
+ * Jalankan setupSistem() satu kali dari editor Apps Script.
  */
-const NAMA_SISTEM = "ABSENSI SAKA WIRA KARTIKA";
-const PANGKALAN = "Koramil 0821/18 Tempursari";
-const PIN_PEMBINA = "GANTI_PIN_ANDA"; // WAJIB GANTI sebelum digunakan
-const PROP_ID = "ID_SPREADSHEET_ABSENSI";
+const APP = {
+  NAME: 'ABSENSI SAKA WIRA KARTIKA',
+  UNIT: 'KORAMIL 0821/18 TEMPURSARI',
+  TZ: 'Asia/Jakarta',
+  SHEET_MEMBERS: 'ANGGOTA',
+  SHEET_ATTENDANCE: 'ABSENSI',
+  SHEET_SETTINGS: 'PENGATURAN',
+  DEFAULT_PIN: 'SWK2027GANTI'
+};
 
 function setupSistem() {
-  const props = PropertiesService.getScriptProperties();
-  let ss;
-  const id = props.getProperty(PROP_ID);
-  if (id) { try { ss = SpreadsheetApp.openById(id); } catch(e) {} }
-  if (!ss) {
-    ss = SpreadsheetApp.create(NAMA_SISTEM + " - " + PANGKALAN);
-    props.setProperty(PROP_ID, ss.getId());
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Buka Apps Script dari Google Sheets (Extensions > Apps Script).');
+  ss.setSpreadsheetTimeZone(APP.TZ);
+  ensureSheet_(ss, APP.SHEET_MEMBERS, [
+    'ID_ANGGOTA','TOKEN_QR','NAMA','NOMOR_ANGGOTA','PANGKALAN','KELAS','NO_WA_ORANG_TUA','STATUS','DIBUAT'
+  ]);
+  ensureSheet_(ss, APP.SHEET_ATTENDANCE, [
+    'ID_ABSENSI','WAKTU','TANGGAL','JAM','ID_ANGGOTA','NAMA','NOMOR_ANGGOTA','KEGIATAN','STATUS','PETUGAS'
+  ]);
+  const sh = ensureSheet_(ss, APP.SHEET_SETTINGS, ['KUNCI','NILAI']);
+  if (sh.getLastRow() < 2) {
+    sh.appendRow(['PIN_PEMBINA', APP.DEFAULT_PIN]);
+    sh.appendRow(['NAMA_SATUAN', APP.UNIT]);
   }
-  makeSheet_(ss,"ANGGOTA",[
-    "ID ANGGOTA","NAMA LENGKAP","SEKOLAH/PANGKALAN","KELAS",
-    "WA ORANG TUA","TOKEN QR","LINK QR","GAMBAR QR","STATUS"
-  ]);
-  makeSheet_(ss,"ABSENSI",[
-    "TIMESTAMP","TANGGAL","JAM","KEGIATAN","ID ANGGOTA",
-    "NAMA ANGGOTA","SEKOLAH/PANGKALAN","KELAS","STATUS","WA ORANG TUA"
-  ]);
-  Logger.log("DATABASE: " + ss.getUrl());
+  [APP.SHEET_MEMBERS, APP.SHEET_ATTENDANCE, APP.SHEET_SETTINGS].forEach(n => {
+    const s=ss.getSheetByName(n); s.setFrozenRows(1); s.getRange(1,1,1,s.getLastColumn()).setFontWeight('bold');
+    s.autoResizeColumns(1,s.getLastColumn());
+  });
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
+  Logger.log('SETUP SELESAI. Spreadsheet: ' + ss.getUrl());
   return ss.getUrl();
 }
-function makeSheet_(ss,name,headers) {
+
+function ensureSheet_(ss, name, headers) {
   let sh=ss.getSheetByName(name);
-  if(!sh) sh=ss.insertSheet(name);
-  if(sh.getLastRow()===0) {
-    sh.getRange(1,1,1,headers.length).setValues([headers]);
-    sh.getRange(1,1,1,headers.length).setFontWeight("bold")
-      .setBackground("#173d2b").setFontColor("#ffffff");
-    sh.setFrozenRows(1);
-  }
+  if (!sh) sh=ss.insertSheet(name);
+  if (sh.getLastRow()===0) sh.appendRow(headers);
+  return sh;
 }
-function db_() {
-  const id=PropertiesService.getScriptProperties().getProperty(PROP_ID);
-  if(!id) throw new Error("Database belum dibuat. Jalankan setupSistem().");
+
+function doGet(e) {
+  const p=(e && e.parameter) || {};
+  const action=String(p.action || 'ping');
+  let result;
+  try {
+    result=route_(action,p);
+  } catch(err) {
+    result={ok:false,error:String(err && err.message ? err.message : err)};
+  }
+  const json=JSON.stringify(result);
+  const cb=String(p.callback || '');
+  if (cb && /^[A-Za-z_$][0-9A-Za-z_$\.]{0,80}$/.test(cb)) {
+    return ContentService.createTextOutput(cb+'('+json+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+function route_(action,p) {
+  const ss=getDb_();
+  if (action==='ping') return {ok:true,app:APP.NAME,unit:APP.UNIT,serverTime:new Date().toISOString()};
+  if (action==='members') {
+    requirePin_(p.pin);
+    const rows=readObjects_(ss.getSheetByName(APP.SHEET_MEMBERS));
+    return {ok:true,members:rows.filter(r=>String(r.STATUS||'AKTIF').toUpperCase()!=='NONAKTIF')};
+  }
+  if (action==='stats') {
+    requirePin_(p.pin);
+    const a=readObjects_(ss.getSheetByName(APP.SHEET_ATTENDANCE));
+    const today=Utilities.formatDate(new Date(),APP.TZ,'yyyy-MM-dd');
+    return {ok:true,totalMembers:readObjects_(ss.getSheetByName(APP.SHEET_MEMBERS)).filter(r=>String(r.STATUS||'AKTIF').toUpperCase()!=='NONAKTIF').length,
+      todayCount:a.filter(r=>r.TANGGAL===today).length, recent:a.slice(-12).reverse()};
+  }
+  if (action==='addMember') {
+    requirePin_(p.pin);
+    const name=clean_(p.nama,100), number=clean_(p.nomor,40);
+    if (!name || !number) throw new Error('Nama dan nomor anggota wajib diisi.');
+    const sh=ss.getSheetByName(APP.SHEET_MEMBERS);
+    const rows=readObjects_(sh);
+    if (rows.some(r=>String(r.NOMOR_ANGGOTA).toLowerCase()===number.toLowerCase())) throw new Error('Nomor anggota sudah terdaftar.');
+    const id='SWK-'+Utilities.getUuid().slice(0,8).toUpperCase();
+    const token=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'').slice(0,8);
+    sh.appendRow([id,token,name,number,clean_(p.pangkalan,100),clean_(p.kelas,40),clean_(p.wa,25),'AKTIF',new Date()]);
+    return {ok:true,message:'Anggota berhasil ditambahkan.',member:{id:id,token:token,nama:name,nomor:number}};
+  }
+  if (action==='scan') {
+    requirePin_(p.pin);
+    const token=clean_(p.token,100), activity=clean_(p.kegiatan,120), officer=clean_(p.petugas,80)||'Pembina';
+    if (!token || !activity) throw new Error('QR dan nama kegiatan wajib diisi.');
+    const members=readObjects_(ss.getSheetByName(APP.SHEET_MEMBERS));
+    const m=members.find(r=>String(r.TOKEN_QR)===token && String(r.STATUS||'AKTIF').toUpperCase()!=='NONAKTIF');
+    if (!m) throw new Error('QR tidak dikenali atau anggota tidak aktif.');
+    const sh=ss.getSheetByName(APP.SHEET_ATTENDANCE);
+    const now=new Date(), date=Utilities.formatDate(now,APP.TZ,'yyyy-MM-dd');
+    const all=readObjects_(sh);
+    const duplicate=all.some(r=>String(r.ID_ANGGOTA)===String(m.ID_ANGGOTA) && r.TANGGAL===date && String(r.KEGIATAN).toLowerCase()===activity.toLowerCase());
+    if (duplicate) return {ok:true,duplicate:true,message:'Anggota sudah tercatat hadir untuk kegiatan ini hari ini.',nama:m.NAMA,nomor:m.NOMOR_ANGGOTA};
+    const time=Utilities.formatDate(now,APP.TZ,'HH:mm:ss');
+    sh.appendRow(['ABS-'+Utilities.getUuid().slice(0,8).toUpperCase(),now,date,time,m.ID_ANGGOTA,m.NAMA,m.NOMOR_ANGGOTA,activity,'HADIR',officer]);
+    return {ok:true,duplicate:false,message:'ABSENSI BERHASIL DICATAT',nama:m.NAMA,nomor:m.NOMOR_ANGGOTA,waktu:time,tanggal:date,wa:normalizeWa_(m.NO_WA_ORANG_TUA)};
+  }
+  if (action==='updatePin') {
+    requirePin_(p.pin);
+    const next=clean_(p.newPin,40);
+    if (next.length<6) throw new Error('PIN baru minimal 6 karakter.');
+    setSetting_(ss,'PIN_PEMBINA',next);
+    return {ok:true,message:'PIN pembina berhasil diubah.'};
+  }
+  throw new Error('Aksi tidak dikenal: '+action);
+}
+
+function getDb_() {
+  let id=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) {
+    const active=SpreadsheetApp.getActiveSpreadsheet();
+    if (active) { id=active.getId(); PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID',id); }
+  }
+  if (!id) throw new Error('Database belum disiapkan. Jalankan setupSistem() dari editor Apps Script.');
   return SpreadsheetApp.openById(id);
 }
-function doGet(e) {
-  const p=(e && e.parameter) ? e.parameter : {};
-  const callback=String(p.callback||"");
-  let result;
-  try { result=route_(p); }
-  catch(err) { result={ok:false,message:String(err.message||err)}; }
-  const json=JSON.stringify(result);
-  if(callback && /^[A-Za-z_$][0-9A-Za-z_$]*$/.test(callback)) {
-    return ContentService.createTextOutput(callback+"("+json+");")
-      .setMimeType(ContentService.MimeType.JAVASCRIPT);
-  }
-  return ContentService.createTextOutput(json)
-    .setMimeType(ContentService.MimeType.JSON);
+function readObjects_(sh) {
+  if (!sh || sh.getLastRow()<2) return [];
+  const values=sh.getDataRange().getValues(), headers=values.shift();
+  return values.filter(r=>r.some(v=>v!=='')).map(r=>{const o={};headers.forEach((h,i)=>o[h]=r[i] instanceof Date ? Utilities.formatDate(r[i],APP.TZ,'yyyy-MM-dd HH:mm:ss') : r[i]);return o;});
 }
-function route_(p) {
-  const action=String(p.action||"");
-  if(action==="ping") return {ok:true,system:NAMA_SISTEM};
-  if(action==="auth") return {ok:pinOK_(p.pin),message:pinOK_(p.pin)?"PIN benar":"PIN pembina salah"};
-  if(action==="scan") return scan_(p);
-  return {ok:false,message:"Aksi tidak dikenal."};
+function requirePin_(pin) {
+  const ss=getDb_(), actual=getSetting_(ss,'PIN_PEMBINA')||APP.DEFAULT_PIN;
+  if (String(pin||'')!==String(actual)) throw new Error('PIN pembina salah.');
 }
-function pinOK_(pin) {
-  if(PIN_PEMBINA==="GANTI_PIN_ANDA") return false;
-  return String(pin||"")===PIN_PEMBINA;
+function getSetting_(ss,key) {
+  const sh=ss.getSheetByName(APP.SHEET_SETTINGS); if(!sh)return '';
+  const v=sh.getDataRange().getValues(); for(let i=1;i<v.length;i++)if(v[i][0]===key)return v[i][1]; return '';
 }
-function scan_(p) {
-  if(!pinOK_(p.pin)) return {ok:false,message:"PIN pembina salah."};
-  const token=String(p.token||"").trim().replace(/^SAKAWIRA:/,"");
-  const activity=String(p.activity||"").trim();
-  if(!token || !activity) return {ok:false,message:"QR dan nama kegiatan wajib diisi."};
-
-  const lock=LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    const ss=db_(), members=ss.getSheetByName("ANGGOTA"), logs=ss.getSheetByName("ABSENSI");
-    const rows=members.getDataRange().getValues();
-    let m=null;
-    for(let i=1;i<rows.length;i++) {
-      if(String(rows[i][5]).trim()===token) { m=rows[i]; break; }
-    }
-    if(!m) return {ok:false,message:"Anggota tidak ditemukan. Periksa QR dan database."};
-    if(String(m[8]||"AKTIF").toUpperCase()!=="AKTIF")
-      return {ok:false,message:"Status anggota tidak aktif."};
-
-    const now=new Date(), tz="Asia/Jakarta";
-    const date=Utilities.formatDate(now,tz,"yyyy-MM-dd");
-    const time=Utilities.formatDate(now,tz,"HH:mm:ss");
-    const data=logs.getDataRange().getValues();
-    for(let i=1;i<data.length;i++) {
-      const d=data[i][1] instanceof Date
-        ? Utilities.formatDate(data[i][1],tz,"yyyy-MM-dd") : String(data[i][1]);
-      if(d===date && String(data[i][3]).trim().toLowerCase()===activity.toLowerCase()
-        && String(data[i][4])===String(m[0])) {
-        return {ok:true,duplicate:true,message:"Sudah tercatat hadir",member:{id:m[0],name:m[1]},
-          activity:activity,date:date,time:String(data[i][2]),whatsappUrl:waUrl_(m,date,time,activity)};
-      }
-    }
-    const wa=normalizeWA_(m[4]);
-    logs.appendRow([now,date,time,activity,m[0],m[1],m[2],m[3],"HADIR",wa]);
-    return {ok:true,duplicate:false,member:{id:m[0],name:m[1]},activity:activity,
-      date:date,time:time,whatsappUrl:waUrl_(m,date,time,activity)};
-  } finally { lock.releaseLock(); }
+function setSetting_(ss,key,value) {
+  const sh=ss.getSheetByName(APP.SHEET_SETTINGS), v=sh.getDataRange().getValues();
+  for(let i=1;i<v.length;i++)if(v[i][0]===key){sh.getRange(i+1,2).setValue(value);return;}
+  sh.appendRow([key,value]);
 }
-function normalizeWA_(v) {
-  let n=String(v||"").replace(/\D/g,"");
-  if(n.startsWith("0")) n="62"+n.substring(1);
-  else if(n.startsWith("8")) n="62"+n;
-  return n;
-}
-function waUrl_(m,date,time,activity) {
-  const wa=normalizeWA_(m[4]);
-  if(!wa) return "";
-  const msg="Assalamu’alaikum. Kami informasikan bahwa "+m[1]+
-    " tercatat HADIR dalam kegiatan SAKA WIRA KARTIKA "+PANGKALAN+
-    " ("+activity+") pada "+date+" pukul "+time+". Terima kasih.";
-  return "https://wa.me/"+wa+"?text="+encodeURIComponent(msg);
-}
-function buatSemuaQR() {
-  const sh=db_().getSheetByName("ANGGOTA"), data=sh.getDataRange().getValues();
-  if(data.length<2) return "Belum ada anggota.";
-  let count=0;
-  for(let i=1;i<data.length;i++) {
-    if(!data[i][1]) continue;
-    let token=data[i][5];
-    if(!token) { token=Utilities.getUuid().replace(/-/g,""); sh.getRange(i+1,6).setValue(token); }
-    sh.getRange(i+1,7).setValue("SAKAWIRA:"+token);
-    sh.getRange(i+1,8).setFormula('=IMAGE("https://quickchart.io/qr?size=200&text="&ENCODEURL(G'+(i+1)+'))');
-    if(!data[i][8]) sh.getRange(i+1,9).setValue("AKTIF");
-    count++;
-  }
-  return count+" QR anggota dibuat.";
-}
-function getDatabaseUrl() { return db_().getUrl(); }
+function clean_(v,max){return String(v||'').replace(/[<>]/g,'').trim().slice(0,max);}
+function normalizeWa_(v){let s=String(v||'').replace(/\D/g,'');if(s.startsWith('0'))s='62'+s.slice(1);return s;}

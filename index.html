@@ -1,53 +1,67 @@
 <!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#173d2b">
-  <meta name="description" content="Aplikasi Absensi QR SAKA WIRA KARTIKA Koramil 0821/18 Tempursari">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
-  <title>Absensi SAKA WIRA KARTIKA</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#173b2b"><meta name="description" content="Aplikasi absensi barcode Saka Wira Kartika Koramil 0821/18 Tempursari">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg"><link rel="stylesheet" href="styles.css">
+  <title>Absensi Saka Wira Kartika</title>
 </head>
 <body>
 <header class="top">
-  <div class="brand-icon">SWK</div>
-  <div><strong>ABSENSI SAKA</strong><span>WIRA KARTIKA</span><small>Koramil 0821/18 Tempursari</small></div>
-  <button id="installBtn" class="install hidden">Pasang</button>
+  <div class="crest">SWK</div><div><strong>ABSENSI DIGITAL</strong><small>SAKA WIRA KARTIKA · KORAMIL 0821/18 TEMPURSARI</small></div>
+  <span id="connection" class="pill">Memeriksa server…</span>
 </header>
-
 <main>
-  <section class="card">
-    <div class="section-head"><div><h1>Panel Pembina</h1><p>Masuk untuk memulai absensi kegiatan.</p></div><span id="connection" class="status">Memeriksa…</span></div>
-    <label for="pin">PIN Pembina</label>
-    <input id="pin" type="password" inputmode="numeric" placeholder="Masukkan PIN pembina" autocomplete="current-password">
-    <label for="activity">Nama kegiatan</label>
-    <input id="activity" type="text" placeholder="Contoh: Latihan rutin / PBB" maxlength="100">
-    <div class="button-row">
-      <button id="startBtn" class="primary">Buka Pemindai QR</button>
-      <button id="stopBtn" class="secondary" disabled>Stop kamera</button>
-    </div>
-    <div id="reader" aria-label="Pemindai QR"></div>
-    <div id="message" class="message">Masukkan PIN dan nama kegiatan, lalu buka pemindai.</div>
-    <div id="result" class="result hidden"></div>
-    <button id="waBtn" class="whatsapp hidden">Kirim pemberitahuan WhatsApp</button>
+  <section class="panel login" id="loginPanel">
+    <h1>Panel Pembina</h1><p>Masukkan alamat Web App Apps Script dan PIN pembina untuk memulai.</p>
+    <label>URL Web App Apps Script (akhiran /exec)</label><input id="gasUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec">
+    <label>PIN Pembina</label><input id="pin" type="password" inputmode="text" placeholder="PIN pembina">
+    <button id="connectBtn">Hubungkan Aplikasi</button><p class="hint">PIN awal: <b>SWK2027GANTI</b>. Segera ubah setelah berhasil masuk.</p>
+    <div id="loginMsg" class="message"></div>
   </section>
 
-  <section class="card">
-    <h2>Petunjuk penggunaan</h2>
-    <ol>
-      <li>Masukkan PIN pembina dan nama kegiatan.</li>
-      <li>Tekan <b>Buka Pemindai QR</b>, lalu izinkan akses kamera.</li>
-      <li>Arahkan kamera ke QR anggota.</li>
-      <li>Periksa hasil absensi, lalu tekan tombol WhatsApp untuk membuka pesan orang tua.</li>
-    </ol>
-    <p class="note">Gunakan koneksi internet saat absensi. Pemberitahuan WhatsApp harus dikirim manual oleh pembina.</p>
+  <section id="appPanel" hidden>
+    <nav class="tabs">
+      <button class="tab active" data-tab="scanView">Pemindai</button>
+      <button class="tab" data-tab="memberView">Anggota</button>
+      <button class="tab" data-tab="reportView">Rekap</button>
+      <button class="tab" data-tab="settingView">Pengaturan</button>
+    </nav>
+    <section class="panel view" id="scanView">
+      <h2>Pemindaian QR Code</h2>
+      <label>Nama kegiatan</label><input id="activity" placeholder="Contoh: Latihan rutin / Persami">
+      <label>Nama petugas</label><input id="officer" value="Pembina">
+      <div id="reader"></div>
+      <div class="actions"><button id="startScan">Mulai Kamera</button><button class="secondary" id="stopScan">Hentikan</button></div>
+      <div id="scanResult" class="message">Siap memindai kartu anggota.</div>
+      <div id="lastScans" class="recent"></div>
+    </section>
+    <section class="panel view" id="memberView" hidden>
+      <h2>Data Anggota</h2>
+      <form id="memberForm">
+        <label>Nama lengkap</label><input name="nama" required>
+        <label>Nomor anggota / NTA</label><input name="nomor" required>
+        <label>Pangkalan / Gugus Depan</label><input name="pangkalan">
+        <label>Kelas / Tingkatan</label><input name="kelas" placeholder="Penegak / Pandega">
+        <label>Nomor WhatsApp orang tua</label><input name="wa" inputmode="tel" placeholder="08xxxxxxxxxx">
+        <button type="submit">Simpan Anggota & Buat QR</button>
+      </form>
+      <div id="memberMsg" class="message"></div><div id="memberList"></div>
+    </section>
+    <section class="panel view" id="reportView" hidden>
+      <h2>Rekap Kehadiran</h2><div class="stats" id="stats"></div>
+      <button id="refreshReport">Perbarui Rekap</button>
+      <p class="hint">Rekap lengkap dapat dibuka dan diunduh dari Google Sheets.</p>
+    </section>
+    <section class="panel view" id="settingView" hidden>
+      <h2>Pengaturan</h2>
+      <label>PIN pembina baru</label><input id="newPin" type="password" minlength="6" placeholder="Minimal 6 karakter">
+      <button id="changePin">Ubah PIN</button><div id="settingMsg" class="message"></div>
+      <button class="secondary" id="disconnect">Keluar / Ganti akun</button>
+    </section>
   </section>
-  <footer>SAKA WIRA KARTIKA • Koramil 0821/18 Tempursari</footer>
+  <footer>© SAKA WIRA KARTIKA · KORAMIL 0821/18 TEMPURSARI</footer>
 </main>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="app.js"></script>
-</body>
-</html>
+</body></html>
